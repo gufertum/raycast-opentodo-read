@@ -2,10 +2,10 @@
 // The demo is ahead of the releases. To check a release, start an empty server of it, follow a source, and set
 // READ_TEST_URL and READ_TEST_TOKEN. Never use your own server: the test changes and deletes articles and sources.
 import { expect, it } from "vitest";
-import { ApiClient, ApiError } from "../src/lib/http";
-import { buildPath, listOperations, type OpenApi } from "../src/lib/openapi";
-import { articleMarkdown, keptMarkdown, laterTime, statsMarkdown } from "../src/lib/format";
-import { ReadApi, type Change } from "../src/lib/read";
+import { ApiClient, ApiError } from "../../src/lib/http";
+import { buildPath, listOperations, type OpenApi } from "../../src/lib/openapi";
+import { articleMarkdown, keptMarkdown, laterTime, statsMarkdown } from "../../src/lib/format";
+import { ReadApi, type Change } from "../../src/lib/read";
 
 /** The demo makes no API tokens, so the visitor's session cookie stands in for one. */
 async function visitor(base: string, path: string): Promise<ApiClient> {

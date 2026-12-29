@@ -1,0 +1,12 @@
+{
+  "name": "opentodo-read-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:demo": "vitest run --config vitest.demo.config.mts"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

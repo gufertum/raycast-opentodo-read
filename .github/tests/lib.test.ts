@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { articleMarkdown, escapeMarkdown, findUrl, laterTime } from "../src/lib/format";
-import { ApiClient, normalizeBaseUrl } from "../src/lib/http";
-import { bodyTemplate, buildPath, listOperations, type OpenApi } from "../src/lib/openapi";
-import { ReadApi } from "../src/lib/read";
+import { articleMarkdown, escapeMarkdown, findUrl, laterTime } from "../../src/lib/format";
+import { ApiClient, normalizeBaseUrl } from "../../src/lib/http";
+import { bodyTemplate, buildPath, listOperations, type OpenApi } from "../../src/lib/openapi";
+import { ReadApi } from "../../src/lib/read";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
