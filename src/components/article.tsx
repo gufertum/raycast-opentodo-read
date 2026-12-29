@@ -4,7 +4,7 @@ import { useState } from "react";
 import { readApi } from "../connections";
 import { articleMarkdown, htmlToMarkdown, escapeMarkdown, laterTime, minutesText } from "../lib/format";
 import { errorMessage } from "../lib/http";
-import type { Article, BulkChange } from "../lib/read";
+import type { Article, Change } from "../lib/read";
 import { PreferencesAction, run } from "./common";
 
 type Reload = () => unknown;
@@ -60,18 +60,20 @@ export function ArticleItem(props: { article: Article; reload: Reload; extra?: R
 }
 
 /** Changes one article, and offers to take the change back. */
-async function change(article: Article, what: BulkChange, done: string, reload: Reload) {
-  const outcome = await run("Updating article", () => readApi().bulk([article.id], what), done);
+async function change(article: Article, what: Change, done: string, reload: Reload) {
+  const outcome = await run("Updating article", () => readApi().change(article, what), done);
   if (!outcome.ok) return;
-  const { undo } = outcome.result;
-  outcome.toast.primaryAction = {
-    title: "Undo",
-    shortcut: { modifiers: ["cmd"], key: "z" },
-    onAction: async () => {
-      await run("Undoing", () => readApi().undoBulk(undo), "Undone");
-      reload();
-    },
-  };
+  const undo = outcome.result;
+  if (undo) {
+    outcome.toast.primaryAction = {
+      title: "Undo",
+      shortcut: { modifiers: ["cmd"], key: "z" },
+      onAction: async () => {
+        await run("Undoing", undo, "Undone");
+        reload();
+      },
+    };
+  }
   reload();
 }
 
@@ -128,13 +130,6 @@ export function ArticleActions({ article, reload }: { article: Article; reload: 
           onAction={() => change(article, { do: "skip" }, "Skipped", reload)}
         />
         <LabelMenu article={article} reload={reload} />
-        <ActionPanel.Submenu title="Add to Listening Queue" icon={Icon.Headphones}>
-          <Action
-            title="Play Next"
-            onAction={() => act("Adding", () => readApi().enqueue([article.id], true), "Plays next")}
-          />
-          <Action title="Play Last" onAction={() => act("Adding", () => readApi().enqueue([article.id]), "Added")} />
-        </ActionPanel.Submenu>
       </ActionPanel.Section>
       <ActionPanel.Section title="Your Five">
         <Action

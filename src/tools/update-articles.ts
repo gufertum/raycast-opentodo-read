@@ -1,6 +1,7 @@
 import { Tool } from "@raycast/api";
 import { readApi } from "../connections";
-import type { BulkChange } from "../lib/read";
+import { errorMessage } from "../lib/http";
+import type { Change } from "../lib/read";
 
 type Input = {
   /** The IDs of the articles, from get-todays-five or search-articles. */
@@ -14,8 +15,9 @@ type Input = {
 };
 
 export const confirmation: Tool.Confirmation<Input> = async ({ ids, change, label, until }) => {
-  const api = readApi();
-  const names = await Promise.all(ids.slice(0, 5).map(async (id) => (await api.article(id)).title));
+  // Titles come from the list: asking for an article itself would mark it as opened, even when the user says no.
+  const { items } = await readApi().articles("show:all", "", undefined, 100);
+  const names = ids.slice(0, 5).map((id) => items.find((item) => item.id === id)?.title ?? `Article ${id}`);
   return {
     message: `Change ${ids.length} article${ids.length === 1 ? "" : "s"}?`,
     info: [
@@ -26,11 +28,20 @@ export const confirmation: Tool.Confirmation<Input> = async ({ ids, change, labe
 };
 
 export default async function tool({ ids, change, label, until }: Input) {
-  let body: BulkChange;
+  let body: Change;
   if (change === "label" || change === "unlabel") {
     if (!label?.trim()) throw new Error("A label is needed");
     body = { do: change, label: label.trim() };
   } else if (change === "later") body = { do: change, until: until || "someday" };
   else body = { do: change };
-  return { changed: (await readApi().bulk(ids, body)).changed };
+  const api = readApi();
+  const failed: { id: number; reason: string }[] = [];
+  for (const id of ids) {
+    try {
+      await api.change({ id }, body);
+    } catch (error) {
+      failed.push({ id, reason: errorMessage(error) });
+    }
+  }
+  return { changed: ids.length - failed.length, failed };
 }

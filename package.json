@@ -102,17 +102,6 @@
       ]
     },
     {
-      "name": "listening-queue",
-      "title": "Show Listening Queue",
-      "subtitle": "OpenTodo Read",
-      "description": "See, fill, and clear the episodes and articles lined up to hear.",
-      "mode": "view",
-      "keywords": [
-        "podcast",
-        "up next"
-      ]
-    },
-    {
       "name": "manage-sources",
       "title": "Manage Sources",
       "subtitle": "OpenTodo Read",
@@ -142,32 +131,8 @@
       "name": "save-page",
       "title": "Save Page",
       "subtitle": "OpenTodo Read",
-      "description": "Save a web page to Later or to your memory. Uses the clipboard when no URL is given.",
-      "mode": "no-view",
-      "arguments": [
-        {
-          "name": "url",
-          "type": "text",
-          "placeholder": "URL (or clipboard)",
-          "required": false
-        },
-        {
-          "name": "target",
-          "type": "dropdown",
-          "placeholder": "Save to",
-          "required": false,
-          "data": [
-            {
-              "title": "Later",
-              "value": "later"
-            },
-            {
-              "title": "Memory",
-              "value": "memory"
-            }
-          ]
-        }
-      ]
+      "description": "Save a web page to Later or to your memory. Fills in the address from the clipboard.",
+      "mode": "view"
     },
     {
       "name": "ask-read",

@@ -119,10 +119,9 @@ export interface Stats {
   sources: { all: number; broken: number; top: { name: string; arrived: number; opened: number; minutes: number }[] };
 }
 
-export type BulkChange =
-  | { do: "read" | "new" | "skip" }
-  | { do: "later"; until?: string }
-  | { do: "keep"; category?: string }
+export type Change =
+  | { do: "read" | "new" | "skip" | "keep" }
+  | { do: "later"; until: string }
   | { do: "label" | "unlabel"; label: string };
 
 export type Shelf =
@@ -196,6 +195,7 @@ export class ReadApi {
       query: { show, q, before, limit, ...(kind === "show" ? {} : { [kind]: value }) },
     });
   }
+  /** Opens an article: the server counts it as started. */
   article = async (id: number) => (await this.http.json<{ item: Article }>(`${V}/items/${id}`)).item;
   /** Reads the whole text from the article's own page. */
   fullPage = async (id: number) =>
@@ -203,9 +203,46 @@ export class ReadApi {
   similar = async (id: number) => (await this.http.json<{ items: Article[] }>(`${V}/items/${id}/similar`)).items;
   setArticle = (id: number, change: { read?: boolean; state?: string; later?: string }) =>
     this.http.json<void>(`${V}/items/${id}`, { method: "PATCH", body: change });
-  bulk = (ids: number[], change: BulkChange) =>
-    this.http.json<{ changed: number; undo: string }>(`${V}/items/bulk`, { method: "POST", body: { ids, ...change } });
-  undoBulk = (undo: string) => this.http.json<void>(`${V}/items/bulk/undo`, { method: "POST", body: { undo } });
+  private setLabel = (id: number, label: string, on: boolean) =>
+    this.http.json<void>(`${V}/items/${id}/labels/${seg(label)}`, { method: on ? "PUT" : "DELETE" });
+
+  /**
+   * Makes one change to one article, and returns what takes it back, if anything can.
+   * It uses the routes of single articles, since servers up to 0.11 have none for many.
+   */
+  async change(
+    article: Pick<Article, "id"> & Partial<Article>,
+    change: Change,
+  ): Promise<(() => Promise<unknown>) | undefined> {
+    const { id, state = "new", later, labels = [] } = article;
+    switch (change.do) {
+      case "read":
+      case "new":
+      case "skip":
+        await this.setArticle(id, { state: change.do === "skip" ? "skipped" : change.do });
+        return () => this.restore(id, state, later);
+      case "later":
+        await this.setArticle(id, { later: change.until });
+        return () => this.restore(id, state, later);
+      case "keep": {
+        const kept = await this.keep({ itemId: id });
+        // What was kept before stays: forgetting it would lose its highlights.
+        return article.kept ? undefined : () => this.forget(kept.id);
+      }
+      case "label":
+      case "unlabel": {
+        const on = change.do === "label";
+        await this.setLabel(id, change.label, on);
+        return labels.includes(change.label) === on ? undefined : () => this.setLabel(id, change.label, !on);
+      }
+    }
+  }
+  private async restore(id: number, state: string, later?: string) {
+    const back = later && later !== "someday" && new Date(later) <= new Date() ? "" : (later ?? "");
+    // Putting off makes an article unread, so its state goes last.
+    await this.setArticle(id, { later: back });
+    await this.setArticle(id, { state });
+  }
   savePage = async (url: string) =>
     (await this.http.json<{ item: Article }>(`${V}/saved`, { method: "POST", body: { url }, timeoutMs: 60_000 })).item;
   labels = async () => (await this.http.json<{ labels: Label[] }>(`${V}/labels`)).labels;
@@ -259,14 +296,6 @@ export class ReadApi {
   highlight = (id: number, quote: string, note?: string) =>
     this.http.json<{ mark: Mark }>(`${V}/memory/${id}/marks`, { method: "POST", body: { quote, note } });
   removeMark = (id: number) => this.http.json<void>(`${V}/marks/${id}`, { method: "DELETE" });
-
-  // Listening
-  queue = async () => (await this.http.json<{ items: Article[] }>(`${V}/queue`)).items;
-  enqueue = (ids: number[], next = false) =>
-    this.http.json<void>(`${V}/queue`, { method: "POST", body: next ? { ids, after: 0 } : { ids } });
-  dequeue = (id: number) => this.http.json<void>(`${V}/queue/${id}`, { method: "DELETE" });
-  fillQueue = (minutes: number) => this.http.json<void>(`${V}/queue/fill`, { method: "POST", body: { minutes } });
-  clearQueue = () => this.http.json<void>(`${V}/queue`, { method: "PUT", body: { ids: [] } });
 
   // Sources
   sources = async () => (await this.http.json<{ sources: Source[] }>(`${V}/sources`)).sources;

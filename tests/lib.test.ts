@@ -68,6 +68,20 @@ describe("read", () => {
     expect(query[2]).toEqual({ show: "all", q: "sqlite", limit: "50" });
   });
 
+  it("changes an article with routes that released servers have, and takes it back", async () => {
+    const { calls, client } = server(() => ({ status: 204 }));
+    const read = new ReadApi(client);
+    const undo = await read.change({ id: 7, state: "started", later: "someday" }, { do: "read" });
+    await undo?.();
+    await read.change({ id: 7 }, { do: "label", label: "a/b" });
+    expect(calls.map((c) => [c.method, c.url.replace("https://api.example.com/api/v1", ""), c.body])).toEqual([
+      ["PATCH", "/items/7", { state: "read" }],
+      ["PATCH", "/items/7", { later: "someday" }],
+      ["PATCH", "/items/7", { state: "started" }],
+      ["PUT", "/items/7/labels/a%2Fb", undefined],
+    ]);
+  });
+
   it("translates until every paragraph is done", async () => {
     let done = 0;
     const { calls, client } = server(() => {

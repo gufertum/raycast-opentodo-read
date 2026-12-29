@@ -1,9 +1,11 @@
 // Runs the client against the public demo, which gives every visitor a sandbox: npm run test:demo
+// The demo is ahead of the releases. To check a release, start an empty server of it, follow a source, and set
+// READ_TEST_URL and READ_TEST_TOKEN. Never use your own server: the test changes and deletes articles and sources.
 import { expect, it } from "vitest";
 import { ApiClient, ApiError } from "../src/lib/http";
 import { buildPath, listOperations, type OpenApi } from "../src/lib/openapi";
 import { articleMarkdown, keptMarkdown, laterTime, statsMarkdown } from "../src/lib/format";
-import { ReadApi } from "../src/lib/read";
+import { ReadApi, type Change } from "../src/lib/read";
 
 /** The demo makes no API tokens, so the visitor's session cookie stands in for one. */
 async function visitor(base: string, path: string): Promise<ApiClient> {
@@ -30,7 +32,11 @@ async function visitor(base: string, path: string): Promise<ApiClient> {
 }
 
 it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async () => {
-  const api = new ReadApi(await visitor("https://demo-read.open-todo.app", "/api/v1/demo"), "en");
+  const { READ_TEST_URL, READ_TEST_TOKEN } = process.env;
+  const http = READ_TEST_URL
+    ? new ApiClient({ baseUrl: READ_TEST_URL, token: READ_TEST_TOKEN ?? "" })
+    : await visitor("https://demo-read.open-todo.app", "/api/v1/demo");
+  const api = new ReadApi(http, "en");
   const failures: string[] = [];
   const step = async <T>(name: string, action: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -38,9 +44,12 @@ it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async 
       return result;
     } catch (error) {
       const code = error instanceof ApiError ? `${error.status} ${error.code}: ${error.message}` : String(error);
-      // The demo switches some routes off, and the explorer calls below lack their input.
-      const expected = code.startsWith("403 demo") || (name.startsWith("explorer") && /^40[04] /.test(code));
-      if (!expected) failures.push(`${name}: ${code}`);
+      // The demo switches some routes off, an empty server has no AI, and the
+      // explorer calls below lack their input.
+      const expected =
+        /^(403 demo|\d+ (no_ai|ai_off|ai))\b/.test(code) || (name.startsWith("explorer") && /^40[049] /.test(code));
+      if (expected) console.log("not available:", name, code);
+      else failures.push(`${name}: ${code}`);
     }
   };
 
@@ -65,24 +74,36 @@ it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async 
   await step("translate", () => api.translate(second.id));
   await step("ask", () => api.ask("What is new?"));
 
-  const read = (await step("bulk read", () => api.bulk([first.id], { do: "read" })))!;
-  await step("undo", () => api.undoBulk(read.undo));
-  for (const when of ["someday", "tomorrow", "weekend", "week"] as const)
-    await step(`later ${when}`, () => api.bulk([first.id], { do: "later", until: laterTime(when) }));
-  await step("take back", () => api.setArticle(first.id, { later: "" }));
-  await step("label on", () => api.bulk([first.id], { do: "label", label: "Raycast Test" }));
-  await step("label off", () => api.bulk([first.id], { do: "unlabel", label: "Raycast Test" }));
-  await step("skip", () => api.bulk([first.id], { do: "skip" }));
-  await step("new", () => api.bulk([first.id], { do: "new" }));
+  // From the list, since asking for the article itself marks it as started.
+  const now = async () => (await api.articles("show:all", "", undefined, 100)).items.find((a) => a.id === first.id)!;
+  for (const change of [
+    { do: "read" },
+    { do: "new" },
+    { do: "skip" },
+    { do: "keep" },
+    { do: "label", label: "Raycast / Test" },
+    ...(["someday", "tomorrow", "weekend", "week"] as const).map((w) => ({ do: "later", until: laterTime(w) })),
+  ] as Change[]) {
+    const before = await now();
+    const undo = await step(`change ${JSON.stringify(change)}`, () => api.change(before, change));
+    const after = await now();
+    if (change.do === "read") expect(after.read).toBe(true);
+    if (change.do === "skip") expect(after.state).toBe("skipped");
+    if (change.do === "keep") expect(after.kept).toBeTruthy();
+    if (change.do === "label") expect(after.labels).toContain("Raycast / Test");
+    if (change.do === "later") expect(after.later).toBeTruthy();
+    if (undo) await step(`undo ${change.do}`, undo);
+    const { state, later, labels, kept } = await now();
+    expect([change.do, state, later, labels, kept]).toEqual([
+      change.do,
+      before.state,
+      before.later,
+      before.labels,
+      before.kept,
+    ]);
+  }
   await step("feedback", () => api.feedback(second.id, true));
   await step("choose again", () => api.chooseAgain());
-
-  await step("enqueue", () => api.enqueue([first.id]));
-  await step("enqueue next", () => api.enqueue([second.id], true));
-  expect((await step("queue", () => api.queue()))!.map((a) => a.id)).toEqual([second.id, first.id]);
-  await step("dequeue", () => api.dequeue(first.id));
-  await step("fill", () => api.fillQueue(30));
-  await step("clear", () => api.clearQueue());
 
   const kept = (await step("keep", () => api.keep({ itemId: second.id, category: "Test" })))!;
   await step("change kept", () => api.changeKept(kept.id, { category: "Test/Two", note: "A note" }));

@@ -21,10 +21,9 @@ For tasks, projects, and habits of the task manager OpenTodo, use a dedicated Op
 | Show Today's Five | the five of today with the reasons, more or less like this, choose again |
 | Browse Articles | lists, folders, labels, watchers, sources, and full search |
 | Search Memory | kept articles with highlights and notes |
-| Show Listening Queue | fill and clear what is lined up to hear |
 | Manage Sources | refresh, rename, move, weigh, and unfollow |
 | Follow Source | preview a site or feed, then follow it |
-| Save Page | saves a URL or the clipboard to Later or the memory |
+| Save Page | saves a page to Later or the memory, with the address filled in from the clipboard |
 | Ask Your Articles | an answer with sources, from the articles or the memory |
 | Manage Rules, Mutes, and Watchers | pause and remove rules, mute subjects, watch for words |
 | Show Reading Statistics | 7 days, 30 days, 1 year, or all |
@@ -33,7 +32,7 @@ For tasks, projects, and habits of the task manager OpenTodo, use a dedicated Op
 
 **Explore API** asks before it sends anything but a `GET`. Operations with a lock work only in the web app, because the server refuses API tokens for them.
 
-AI features need an AI set up in OpenTodo Read.
+AI features need an AI set up in OpenTodo Read. The extension is tested with OpenTodo Read 0.11.0.
 
 ## Privacy
 
