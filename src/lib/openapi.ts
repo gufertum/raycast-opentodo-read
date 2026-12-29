@@ -84,7 +84,7 @@ export function listOperations(api: OpenApi): Operation[] {
         group: operation.tags?.[0] ?? "Other",
         summary: operation.summary ?? operation.description?.split(/\n|(?<=\.) /)[0] ?? path,
         description: operation.description ?? "",
-        tokenAllowed: security.length === 0 || security.some((s) => "token" in s || "bearer" in s),
+        tokenAllowed: security.length === 0 || security.some((s) => "token" in s),
         parameters: [...own.values()].filter((p) => p.in === "path" || p.in === "query"),
         body: contentType
           ? { contentType, schema: resolve(api, content[contentType].schema) }

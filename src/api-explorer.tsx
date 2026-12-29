@@ -5,12 +5,10 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { useState } from "react";
 import { confirm, Empty, PreferencesAction, run } from "./components/common";
-import { hasTodo, readApi, todoApi } from "./connections";
-import type { ApiClient, Method, RawResponse } from "./lib/http";
+import { readApi } from "./connections";
+import type { Method, RawResponse } from "./lib/http";
 import { bodyTemplate, buildPath, listOperations, typeName, type OpenApi, type Operation } from "./lib/openapi";
 
-type Server = "read" | "todo";
-const client = (server: Server): ApiClient => (server === "read" ? readApi() : todoApi()).http;
 const COLORS: Record<Method, Color> = {
   GET: Color.Green,
   POST: Color.Blue,
@@ -20,27 +18,14 @@ const COLORS: Record<Method, Color> = {
 };
 
 export default function ApiExplorer() {
-  const [server, setServer] = useState<Server>("read");
   // The server describes the API of the version it runs, so the list is never out of date.
-  const { data, isLoading, error } = usePromise(
-    async (name: Server) => {
-      const api = await client(name).json<OpenApi>("/api/v1/openapi.json", { timeoutMs: 60_000 });
-      return { api, operations: listOperations(api) };
-    },
-    [server],
-  );
+  const { data, isLoading, error } = usePromise(async () => {
+    const api = await readApi().http.json<OpenApi>("/api/v1/openapi.json", { timeoutMs: 60_000 });
+    return { api, operations: listOperations(api) };
+  });
   const groups = [...new Set(data?.operations.map((operation) => operation.group))];
   return (
-    <List
-      isLoading={isLoading}
-      searchBarPlaceholder="Search operations by path, method, or summary"
-      searchBarAccessory={
-        <List.Dropdown tooltip="Server" onChange={(value) => setServer(value as Server)}>
-          <List.Dropdown.Item value="read" title="OpenTodo Read" />
-          {hasTodo() && <List.Dropdown.Item value="todo" title="OpenTodo" />}
-        </List.Dropdown>
-      }
-    >
+    <List isLoading={isLoading} searchBarPlaceholder="Search operations by path, method, or summary">
       <Empty error={error} title="No Operations" />
       {data &&
         groups.map((group) => (
@@ -65,7 +50,7 @@ export default function ApiExplorer() {
                         <Action.Push
                           title="Prepare Request"
                           icon={Icon.Terminal}
-                          target={<RequestForm server={server} api={data.api} operation={operation} />}
+                          target={<RequestForm api={data.api} operation={operation} />}
                         />
                       )}
                       <Action.CopyToClipboard title="Copy Path" content={operation.path} />
@@ -80,7 +65,7 @@ export default function ApiExplorer() {
   );
 }
 
-function RequestForm({ server, api, operation }: { server: Server; api: OpenApi; operation: Operation }) {
+function RequestForm({ api, operation }: { api: OpenApi; operation: Operation }) {
   const { push } = useNavigation();
   const { contentType, schema } = operation.body ?? {};
   const isJson = contentType === "application/json";
@@ -88,7 +73,7 @@ function RequestForm({ server, api, operation }: { server: Server; api: OpenApi;
   const [busy, setBusy] = useState(false);
 
   async function send(values: Record<string, string | string[]>) {
-    const http = client(server);
+    const http = readApi().http;
     let request: { path: string; body?: unknown };
     try {
       const text = (place: string) =>

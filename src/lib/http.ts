@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Query = Record<string, string | number | boolean | undefined>;
 
@@ -50,7 +48,6 @@ export function normalizeBaseUrl(raw: string): string {
 function describe(status: number, code: string, message: string): string {
   if (status === 401) return "The server refused the API token. Check it in the extension preferences.";
   if (code === "insufficient_scope") return "The API token may not do this. Create a token with more rights.";
-  if (code === "token_restricted") return "This is not available to a workspace-scoped API token.";
   return message || `The server answered HTTP ${status}`;
 }
 
@@ -126,9 +123,6 @@ export class ApiClient {
     }
   }
 }
-
-/** The key lets the server recognise a repeated create. */
-export const idempotencyKey = () => ({ "Idempotency-Key": `raycast-${randomUUID()}` });
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) {

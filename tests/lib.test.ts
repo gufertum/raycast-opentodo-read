@@ -3,7 +3,6 @@ import { articleMarkdown, escapeMarkdown, findUrl, laterTime } from "../src/lib/
 import { ApiClient, normalizeBaseUrl } from "../src/lib/http";
 import { bodyTemplate, buildPath, listOperations, type OpenApi } from "../src/lib/openapi";
 import { ReadApi } from "../src/lib/read";
-import { TodoApi } from "../src/lib/todo";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
@@ -78,76 +77,6 @@ describe("read", () => {
     expect((await new ReadApi(client, "de").translate(1)).translated).toBe(10);
     expect(calls).toHaveLength(2);
     expect(calls[0].body).toEqual({ lang: "de" });
-  });
-});
-
-describe("todo", () => {
-  const parsed = {
-    title: "Read report",
-    chips: [],
-    unmatched: [],
-    fields: {
-      priority: 2,
-      due: { date: "2027-01-02" },
-      labels: [{ id: "foreign", name: "Work" }, { name: "new" }],
-      reminders: [{ kind: "relative", offset_minutes: -10 }],
-      links: ["https://example.com/a"],
-      spent_minutes: 30,
-    },
-  };
-
-  it("creates the task with everything the line names, inside the chosen workspace", async () => {
-    const { calls, client } = server((call) => {
-      const path = new URL(call.url).pathname;
-      if (path.endsWith("/parse")) return { body: parsed };
-      if (path.endsWith("/workspaces")) return { body: { workspaces: [{ id: "w1", name: "Office" }] } };
-      if (path.endsWith("/labels") && call.method === "GET")
-        return {
-          body: {
-            labels: [
-              { id: "foreign", name: "work", workspace_id: "w2" },
-              { id: "own", name: "work", workspace_id: "w1" },
-            ],
-          },
-        };
-      if (path.endsWith("/labels")) return { body: { id: "created" } };
-      if (path.endsWith("/reminders")) return { status: 500 };
-      return { body: { id: "t1", title: "Read report" } };
-    });
-    const { task, problems } = await new TodoApi(client, "office").quickAdd(
-      "line",
-      undefined,
-      new Date(2027, 0, 1, 9, 5),
-    );
-    expect(task.id).toBe("t1");
-    expect(problems).toEqual(["a reminder failed: The server answered HTTP 500"]);
-    expect(calls[0].body).toEqual({ line: "line", today: "2027-01-01", now: "09:05" });
-    const created = calls.find((c) => c.url.endsWith("/tasks"));
-    expect(created?.body).toEqual({
-      title: "Read report",
-      priority: 2,
-      due: { date: "2027-01-02" },
-      labels: ["own", "created"],
-      workspace_id: "w1",
-    });
-    expect(created?.headers["Idempotency-Key"]).toMatch(/^raycast-/);
-    expect(calls.some((c) => c.url.endsWith("/t1/attachments"))).toBe(true);
-    expect(calls.some((c) => c.url.endsWith("/time-entries"))).toBe(true);
-  });
-
-  it("adds the plain line when a workspace token may not parse, and says so", async () => {
-    const { client } = server((call) =>
-      call.url.endsWith("/parse")
-        ? { status: 403, body: { error: { code: "token_restricted", message: "" } } }
-        : { body: { id: "t1", title: "x" } },
-    );
-    expect((await new TodoApi(client).quickAdd("x tomorrow")).problems).toHaveLength(1);
-  });
-
-  it("refuses an unknown workspace instead of using another one", async () => {
-    const { calls, client } = server(() => ({ body: { workspaces: [{ id: "w1", name: "Office" }] } }));
-    await expect(new TodoApi(client, "Offcie").tasks()).rejects.toThrow("no OpenTodo workspace");
-    expect(calls).toHaveLength(1);
   });
 });
 

@@ -4,14 +4,13 @@ import { ApiClient, ApiError } from "../src/lib/http";
 import { buildPath, listOperations, type OpenApi } from "../src/lib/openapi";
 import { articleMarkdown, keptMarkdown, laterTime, statsMarkdown } from "../src/lib/format";
 import { ReadApi } from "../src/lib/read";
-import { TodoApi } from "../src/lib/todo";
 
-/** The demos make no API tokens, so the visitor's session cookie stands in for one. */
-async function visitor(base: string, path: string, body: unknown = {}): Promise<ApiClient> {
+/** The demo makes no API tokens, so the visitor's session cookie stands in for one. */
+async function visitor(base: string, path: string): Promise<ApiClient> {
   const signIn = await fetch(base + path, {
     method: "POST",
     headers: { Origin: base, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: "{}",
   });
   if (!signIn.ok) throw new Error(`No demo sandbox: HTTP ${signIn.status} ${await signIn.text()}`);
   const cookie = signIn.headers
@@ -30,32 +29,7 @@ async function visitor(base: string, path: string, body: unknown = {}): Promise<
   return new ApiClient({ baseUrl: base, token: "none", fetchImpl });
 }
 
-it.concurrent("speaks the API of a real OpenTodo server", { timeout: 60_000 }, async () => {
-  const base = "https://demo.open-todo.app";
-  const status = (await (await fetch(`${base}/api/v1/auth/status`)).json()) as { demo: { token: string } };
-  const http = await visitor(base, "/api/v1/demo/sandbox", { token: status.demo.token });
-  const { workspaces } = await http.json<{ workspaces: { id: string; name: string }[] }>("/api/v1/workspaces");
-  for (const api of [new TodoApi(http), new TodoApi(http, workspaces[0].name)]) {
-    const line = "Raycast check tomorrow 9am p2 @raycast 10m/30m https://example.com/a";
-    const { task, problems } = await api.quickAdd(line, "Details");
-    // The demo has attachments switched off; everything else in the line must arrive.
-    expect(problems).toEqual(["a link failed: Attachments is disabled on this demo instance."]);
-    expect(task).toMatchObject({ title: "Raycast check", priority: 2, description: "Details" });
-    expect(task.due?.time).toBe("09:00");
-    expect((await api.tasks()).map((t) => t.id)).toContain(task.id);
-    expect((await api.tasks("p2")).map((t) => t.id)).toContain(task.id);
-    await api.setCompleted(task.id, true);
-    expect((await api.tasks()).map((t) => t.id)).not.toContain(task.id);
-    await api.setCompleted(task.id, false);
-    expect((await api.tasks()).map((t) => t.id)).toContain(task.id);
-    expect((await api.createPlain("Plain tomorrow p1")).title).toBe("Plain tomorrow p1");
-    expect((await api.projects()).length).toBeGreaterThan(0);
-  }
-  for (const query of ["today", "overdue", "p1"]) await new TodoApi(http).tasks(query);
-  expect(listOperations(await http.json<OpenApi>("/api/v1/openapi.json")).length).toBeGreaterThan(400);
-});
-
-it.concurrent("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async () => {
+it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async () => {
   const api = new ReadApi(await visitor("https://demo-read.open-todo.app", "/api/v1/demo"), "en");
   const failures: string[] = [];
   const step = async <T>(name: string, action: () => Promise<T>): Promise<T | undefined> => {
@@ -114,7 +88,8 @@ it.concurrent("speaks the API of a real OpenTodo Read server", { timeout: 180_00
   await step("change kept", () => api.changeKept(kept.id, { category: "Test/Two", note: "A note" }));
   const full = (await step("kept", () => api.kept(kept.id)))!;
   expect(keptMarkdown(full)).toContain("A note");
-  const words = (full.content ?? "").replace(/<[^>]+>/g, " ").match(/[A-Za-z]{4,} [A-Za-z]{4,}/)?.[0] ?? "the";
+  // Some articles of the demo are only a link, so one word has to do.
+  const words = />[^<]*?([A-Za-z]{4,})/.exec(full.content ?? "")?.[1] ?? "";
   const mark = await step("highlight", () => api.highlight(kept.id, words));
   await step("memory", () => api.memory("", "Test"));
   await step("categories", () => api.categories());

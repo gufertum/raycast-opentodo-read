@@ -13,11 +13,11 @@ import { errorMessage } from "./lib/http";
 import type { Article } from "./lib/read";
 
 export default function MenuBar() {
-  const { readUrl } = getPreferenceValues<Preferences>();
+  const { serverUrl } = getPreferenceValues<Preferences>();
   // The address is a cache key: another server never shows the articles of the last one.
   const { data, isLoading, error, revalidate } = useCachedPromise(
     async (server: string) => (server ? (await readApi().today()).picks : []),
-    [readUrl],
+    [serverUrl],
     { onError: () => undefined },
   );
   const left = data?.filter((article) => !article.read) ?? [];

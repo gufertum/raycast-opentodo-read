@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Color, Detail, Form, Icon, Keyboard, List, useNavigation } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useState } from "react";
-import { hasTodo, readApi, todoApi } from "../connections";
+import { readApi } from "../connections";
 import { articleMarkdown, htmlToMarkdown, escapeMarkdown, laterTime, minutesText } from "../lib/format";
 import { errorMessage } from "../lib/http";
 import type { Article, BulkChange } from "../lib/read";
@@ -161,22 +161,8 @@ export function ArticleActions({ article, reload }: { article: Article; reload: 
         <Action.Push title="Show Similar Articles" icon={Icon.List} target={<Similar article={article} />} />
       </ActionPanel.Section>
       <ActionPanel.Section title="OpenTodo">
-        {hasTodo() && (
-          <Action
-            title="Create OpenTodo Task"
-            icon={Icon.PlusCircle}
-            shortcut={{ modifiers: ["cmd"], key: "t" }}
-            onAction={() =>
-              run(
-                "Creating task",
-                () => todoApi().createPlain(article.title, isWeb ? url : readApi().articleUrl(article.id)),
-                "Task created",
-              )
-            }
-          />
-        )}
         <Action
-          title="Send Through Linked OpenTodo"
+          title="Send to OpenTodo"
           icon={Icon.Upload}
           onAction={() => run("Sending", () => readApi().sendToOpenTodo(article.id), "Sent to OpenTodo")}
         />
