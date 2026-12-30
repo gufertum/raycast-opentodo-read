@@ -1,5 +1,10 @@
 # OpenTodo Read Changelog
 
+## [Support OpenTodo Read 0.12.0] - {PR_MERGE_DATE}
+
+- Show removed words struck through and new words in bold in articles about a changed page.
+- Send large imports in parts with Explore API.
+
 ## [Initial Version] - {PR_MERGE_DATE}
 
 - Read today's five, browse and search articles, and use summaries and translations of your server's AI.

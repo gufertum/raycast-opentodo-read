@@ -50,7 +50,12 @@ export interface Operation {
 
 const METHODS: Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 /** Read's upload routes take the file as the body; its description does not list a body for them. */
-const UPLOADS = ["/api/v1/files", "/api/v1/memory/import", "/api/v1/memory/import/preview"];
+const UPLOADS = [
+  "/api/v1/files",
+  "/api/v1/memory/import",
+  "/api/v1/memory/import/parts",
+  "/api/v1/memory/import/preview",
+];
 
 export function resolve(api: OpenApi, schema: Schema | undefined): Schema | undefined {
   const name = schema?.$ref?.split("/").pop();

@@ -8,6 +8,11 @@ converter.addRule("media", {
   filter: ["img", "picture", "video", "audio", "iframe", "script", "style"],
   replacement: () => "",
 });
+// What changed on a page or in an article: without these the old and the new words look the same.
+const marked = (mark: string) => (content: string) =>
+  content.trim() && !content.includes("\n") ? mark + content + mark : content;
+converter.addRule("removed", { filter: ["del", "s"], replacement: marked("~~") });
+converter.addRule("added", { filter: "ins", replacement: marked("**") });
 const address = (node: unknown) => {
   const { nodeName, getAttribute } = node as { nodeName: string; getAttribute(name: string): string | null };
   return nodeName === "A" ? (getAttribute.call(node, "href") ?? "").trim() : "";

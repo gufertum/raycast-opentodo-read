@@ -88,10 +88,11 @@ function RequestForm({ api, operation }: { api: OpenApi; operation: Operation })
       if (isJson) request.body = JSON.parse(body);
       else if (contentType) {
         const file = values.file?.[0];
-        if (!file) throw new Error("Choose a file to send");
-        request.body = new Uint8Array(await readFile(file));
+        // An import takes the names of parts sent before in place of a file.
+        if (!file && !query.uploads) throw new Error("Choose a file to send");
+        if (file) request.body = new Uint8Array(await readFile(file));
         // Read names an uploaded file by this parameter.
-        if ("name" in query && !query.name) query.name = basename(file);
+        if (file && "name" in query && !query.name) query.name = basename(file);
       }
       if (operation.method !== "GET") {
         const target = `${operation.method} ${request.path}\n${http.baseUrl}`;
