@@ -85,8 +85,12 @@ it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async 
     ...(["someday", "tomorrow", "weekend", "week"] as const).map((w) => ({ do: "later", until: laterTime(w) })),
   ] as Change[]) {
     const before = await now();
-    const undo = await step(`change ${JSON.stringify(change)}`, () => api.change(before, change));
+    const { now: said, undo } =
+      (await step(`change ${JSON.stringify(change)}`, () => api.change(before, change))) ?? {};
     const after = await now();
+    // What the open article shows without asking again is what the server has.
+    for (const key of ["state", "read", "labels", "kept"] as const)
+      if (said && key in said) expect([change.do, key, after[key]]).toEqual([change.do, key, said[key]]);
     if (change.do === "read") expect(after.read).toBe(true);
     if (change.do === "skip") expect(after.state).toBe("skipped");
     if (change.do === "keep") expect(after.kept).toBeTruthy();
@@ -102,6 +106,18 @@ it("speaks the API of a real OpenTodo Read server", { timeout: 180_000 }, async 
       before.kept,
     ]);
   }
+  // Taking back a change of an article in Later puts it back there.
+  await api.change(first, { do: "later", until: "someday" });
+  for (const change of [{ do: "read" }, { do: "new" }, { do: "skip" }] as Change[]) {
+    const { undo } = await api.change(await now(), change);
+    await step(`undo ${change.do} of later`, undo!);
+    expect(await now()).toMatchObject({ read: false, state: "later", later: "someday" });
+  }
+  // Unread stays unread, as long as nothing asks for the article itself.
+  await api.article(first.id);
+  await api.change(await now(), { do: "new" });
+  expect(await now()).toMatchObject({ read: false, state: "new" });
+
   await step("feedback", () => api.feedback(second.id, true));
   await step("choose again", () => api.chooseAgain());
 

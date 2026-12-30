@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { articleMarkdown, escapeMarkdown, findUrl, laterTime } from "../../src/lib/format";
+import {
+  articleMarkdown,
+  escapeMarkdown,
+  findUrl,
+  htmlToMarkdown,
+  laterTime,
+  withoutPictures,
+} from "../../src/lib/format";
 import { ApiClient, normalizeBaseUrl } from "../../src/lib/http";
 import { bodyTemplate, buildPath, listOperations, type OpenApi } from "../../src/lib/openapi";
 import { ReadApi } from "../../src/lib/read";
@@ -31,6 +38,32 @@ describe("http", () => {
     expect(normalizeBaseUrl("https://x.example.com/read/api/v1/")).toBe("https://x.example.com/read");
     for (const bad of ["x.example.com", "ftp://x", "https://user:pw@x.example.com"]) {
       expect(() => normalizeBaseUrl(bad)).toThrow();
+    }
+  });
+
+  it("allows http:// only for local addresses", () => {
+    const local = [
+      "localhost:8080",
+      "nas.local",
+      "127.0.0.1",
+      "10.0.0.2",
+      "172.31.0.1",
+      "192.168.1.5",
+      "[::1]",
+      "[fd00::1]",
+    ];
+    for (const host of local) expect(normalizeBaseUrl(`http://${host}`)).toBe(`http://${host}`);
+    const remote = [
+      "read.example.com",
+      "8.8.8.8",
+      "172.32.0.1",
+      "10.example.com",
+      "localhost.example.com",
+      "[2001:db8::1]",
+    ];
+    for (const host of remote) {
+      expect(() => normalizeBaseUrl(`http://${host}`)).toThrow("https://");
+      expect(normalizeBaseUrl(`https://${host}`)).toBe(`https://${host}`);
     }
   });
 
@@ -71,15 +104,23 @@ describe("read", () => {
   it("changes an article with routes that released servers have, and takes it back", async () => {
     const { calls, client } = server(() => ({ status: 204 }));
     const read = new ReadApi(client);
-    const undo = await read.change({ id: 7, state: "started", later: "someday" }, { do: "read" });
+    const { now, undo } = await read.change({ id: 7, state: "skipped", later: "someday" }, { do: "read" });
+    expect(now).toEqual({ read: true, state: "read" });
     await undo?.();
     await read.change({ id: 7 }, { do: "label", label: "a/b" });
     expect(calls.map((c) => [c.method, c.url.replace("https://api.example.com/api/v1", ""), c.body])).toEqual([
       ["PATCH", "/items/7", { state: "read" }],
       ["PATCH", "/items/7", { later: "someday" }],
-      ["PATCH", "/items/7", { state: "started" }],
+      ["PATCH", "/items/7", { state: "skipped" }],
       ["PUT", "/items/7/labels/a%2Fb", undefined],
     ]);
+  });
+
+  it("puts an article back to Later with its time, since the server takes no such state", async () => {
+    const { calls, client } = server(() => ({ status: 204 }));
+    const { undo } = await new ReadApi(client).change({ id: 7, state: "later", later: "someday" }, { do: "new" });
+    await undo?.();
+    expect(calls.map((c) => c.body)).toEqual([{ state: "new" }, { later: "someday" }]);
   });
 
   it("translates until every paragraph is done", async () => {
@@ -153,7 +194,29 @@ describe("format", () => {
     expect(escapeMarkdown("a*b")).toBe("a\\*b");
   });
 
+  it("never makes a picture out of text, links, or an AI's answer", () => {
+    const picture = /(?<!\\)!\[[^\]]*\]\(|(?<!\\)<img/;
+    const x = "https://tracker.example/x";
+    for (const html of [
+      `Wow!<a href="${x}">link</a>`,
+      `Wow!<b><a href="${x}">link</a></b>`,
+      `\\!<a href="${x}">link</a>`,
+      `![a](${x})`,
+      `&lt;img src="${x}"&gt;`,
+      `<a href="https://a.example" title='\\" ![a](${x})'>link</a>`,
+      `<a href="https://a.example\\) ![a](${x})">link</a>`,
+    ])
+      expect(htmlToMarkdown(`<p>${html}</p>`)).not.toMatch(picture);
+    expect(htmlToMarkdown(`Wow!<a href="${x}">link</a>`)).toBe(`Wow\\![link](${x})`);
+    expect(htmlToMarkdown('<a href="https://a.example/b_(c)">d</a>')).toBe("[d](https://a.example/b_%28c%29)");
+    expect(withoutPictures(`Hi! ![a](${x}) !![b](${x}) <img src="${x}">`)).not.toMatch(picture);
+  });
+
   it("finds a web address", () => {
+    expect(findUrl("https://example.org/a'b")).toBe("https://example.org/a'b");
+    expect(findUrl("'https://example.org/a'")).toBe("https://example.org/a");
+    expect(findUrl("[page](https://example.org/a_(b)) and more")).toBe("https://example.org/a_(b)");
+    expect(findUrl("https://example.org:abc")).toBeUndefined();
     expect(findUrl("see https://example.com/a?b=1 now")).toBe("https://example.com/a?b=1");
     expect(findUrl("example.com/feed")).toBe("https://example.com/feed");
     expect(findUrl("not a url")).toBeUndefined();
