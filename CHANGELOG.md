@@ -1,5 +1,9 @@
 # OpenTodo Read Changelog
 
+## [Today's Five Widget] - {PR_MERGE_DATE}
+
+- See what is left of today's five in Root Search, open an article, or mark it as read. Add the widget with Manage Widgets.
+
 ## [Initial Version] - {PR_MERGE_DATE}
 
 - Read today's five, browse and search articles, and use summaries and translations of your server's AI.

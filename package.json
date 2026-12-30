@@ -205,6 +205,14 @@
       ]
     }
   ],
+  "widgets": [
+    {
+      "name": "todays-five",
+      "title": "Today's Five",
+      "description": "Shows what is left of today's five articles, and opens them or marks them as read.",
+      "interval": "30m"
+    }
+  ],
   "tools": [
     {
       "name": "get-todays-five",

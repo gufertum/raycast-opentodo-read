@@ -30,6 +30,8 @@ For tasks, projects, and habits of the task manager OpenTodo, use a dedicated Op
 | Today's Five in Menu Bar          | what is left of the five (macOS only)                                              |
 | Explore API                       | every operation of the REST API, read from your server's OpenAPI description       |
 
+The widget **Today's Five** shows what is left of the five in Root Search, on macOS and Windows. Add it with **Manage Widgets**.
+
 When AI reads an article, OpenTodo Read counts it as opened, as if you had opened it yourself.
 
 **Explore API** asks before it sends anything but a `GET`. Operations with a lock work only in the web app, because the server refuses API tokens for them.

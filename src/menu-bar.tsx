@@ -1,18 +1,7 @@
-import {
-  getPreferenceValues,
-  Icon,
-  launchCommand,
-  LaunchType,
-  MenuBarExtra,
-  open,
-  openExtensionPreferences,
-  showHUD,
-} from "@raycast/api";
-import { useCachedPromise } from "@raycast/utils";
-import { createHash } from "node:crypto";
+import { Icon, launchCommand, LaunchType, MenuBarExtra, open, openExtensionPreferences, showHUD } from "@raycast/api";
+import { useFive } from "./components/five";
 import { readApi } from "./connections";
 import { errorMessage } from "./lib/http";
-import type { Article } from "./lib/read";
 
 /** A menu closes on a click, so a failure is shown over the screen. */
 const act = (action: () => Promise<unknown>) => async () => {
@@ -24,20 +13,7 @@ const act = (action: () => Promise<unknown>) => async () => {
 };
 
 export default function MenuBar() {
-  const { serverUrl, apiToken } = getPreferenceValues<Preferences>();
-  // Cache keys: another server or account never shows the articles of the last one. The token itself is not stored.
-  const account = createHash("sha256").update(apiToken.trim()).digest("hex").slice(0, 16);
-  const { data, isLoading, error, revalidate } = useCachedPromise(
-    async (...[server]: [server: string, account: string]) => (server ? (await readApi().today()).picks : []),
-    [serverUrl, account],
-    { onError: () => undefined },
-  );
-  const left = data?.filter((article) => !article.read) ?? [];
-  const openArticle = async (article: Article) => {
-    await open(/^https?:/i.test(article.url) ? article.url : readApi().articleUrl(article.id));
-    await readApi().setArticle(article.id, { read: true });
-    revalidate();
-  };
+  const { five, left, isLoading, error, revalidate, openArticle } = useFive();
   return (
     <MenuBarExtra
       icon={Icon.Book}
@@ -49,7 +25,7 @@ export default function MenuBar() {
         <MenuBarExtra.Item title={errorMessage(error)} icon={Icon.Warning} onAction={openExtensionPreferences} />
       )}
       <MenuBarExtra.Section title="Today's Five">
-        {data?.map((article) => (
+        {five?.map((article) => (
           <MenuBarExtra.Item
             key={article.id}
             icon={article.read ? Icon.CheckCircle : Icon.Circle}
